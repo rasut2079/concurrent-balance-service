@@ -1,11 +1,9 @@
 package io.github.rasut2079.balance.service.impl;
 
 import io.github.rasut2079.balance.domain.Account;
-import io.github.rasut2079.balance.exception.AccountNotFoundException;
-import io.github.rasut2079.balance.exception.BalanceOverflowException;
-import io.github.rasut2079.balance.exception.InsufficientBalanceException;
-import io.github.rasut2079.balance.exception.InvalidAmountException;
-import io.github.rasut2079.balance.repository.impl.AccountRepository;
+import io.github.rasut2079.balance.exception.*;
+import io.github.rasut2079.balance.repository.AccountRepository;
+import io.github.rasut2079.balance.service.BalanceService;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -71,6 +69,21 @@ public class DefaultBalanceService implements BalanceService {
         }
     }
 
+    private long calculateCredit(
+            String accountId,
+            long currentBalance,
+            long amount) {
+
+        try {
+            return Math.addExact(currentBalance, amount);
+        } catch (ArithmeticException exception) {
+            throw new BalanceOverflowException(
+                    accountId,
+                    exception
+            );
+        }
+    }
+
     @Override
     public void transfer(
             String sourceAccountId,
@@ -78,8 +91,63 @@ public class DefaultBalanceService implements BalanceService {
             long amount,
             String transactionId) {
 
-        throw new UnsupportedOperationException(
-                "Transfer is not implemented yet");
+        validateAccountId(sourceAccountId);
+        validateAccountId(destinationAccountId);
+        validateAmount(amount);
+        validateTransactionId(transactionId);
+
+        if (sourceAccountId.equals(destinationAccountId)) {
+            throw new InvalidTransferException(
+                    "Source and destination accounts must be different"
+            );
+        }
+
+        Account source = findAccount(sourceAccountId);
+        Account destination = findAccount(destinationAccountId);
+
+        boolean sourceFirst =
+                source.getId().compareTo(destination.getId()) < 0;
+
+        Account firstLock = sourceFirst ? source : destination;
+
+        Account secondLock = sourceFirst ? destination : source;
+
+        firstLock.lock();
+
+        try {
+            secondLock.lock();
+
+            try {
+
+                long sourceBalance = source.getBalance();
+
+                long destinationBalance = destination.getBalance();
+
+                if (sourceBalance < amount) {
+                    throw new InsufficientBalanceException(
+                            sourceAccountId
+                    );
+                }
+
+                long newSourceBalance = sourceBalance - amount;
+
+                long newDestinationBalance = calculateCredit(
+                        destinationAccountId,
+                        destinationBalance,
+                        amount
+                );
+
+                source.updateBalance(newSourceBalance);
+
+                destination.updateBalance(newDestinationBalance);
+
+            } finally {
+                secondLock.unlock();
+            }
+
+        } finally {
+            firstLock.unlock();
+        }
     }
 
     @Override

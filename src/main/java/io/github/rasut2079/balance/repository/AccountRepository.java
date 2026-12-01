@@ -1,4 +1,4 @@
-package io.github.rasut2079.balance.repository.impl;
+package io.github.rasut2079.balance.repository;
 
 import io.github.rasut2079.balance.domain.Account;
 

@@ -1,4 +1,4 @@
-package io.github.rasut2079.balance.service.impl;
+package io.github.rasut2079.balance.service;
 
 public interface BalanceService {
 

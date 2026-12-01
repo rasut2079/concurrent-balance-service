@@ -1,7 +1,6 @@
 package io.github.rasut2079.balance.repository;
 
 import io.github.rasut2079.balance.domain.Account;
-import io.github.rasut2079.balance.repository.impl.AccountRepository;
 import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
 import org.junit.jupiter.api.Test;
 

@@ -1,6 +1,7 @@
 package io.github.rasut2079.balance.repository.impl;
 
 import io.github.rasut2079.balance.domain.Account;
+import io.github.rasut2079.balance.repository.AccountRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;

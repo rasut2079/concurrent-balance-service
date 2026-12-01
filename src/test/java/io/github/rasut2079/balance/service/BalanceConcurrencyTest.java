@@ -3,7 +3,7 @@ package io.github.rasut2079.balance.service;
 import io.github.rasut2079.balance.domain.Account;
 import io.github.rasut2079.balance.exception.InsufficientBalanceException;
 import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
-import io.github.rasut2079.balance.service.impl.BalanceService;
+import io.github.rasut2079.balance.service.BalanceService;
 import io.github.rasut2079.balance.service.impl.DefaultBalanceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
