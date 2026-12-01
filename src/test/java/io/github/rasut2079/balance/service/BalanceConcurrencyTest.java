@@ -4,7 +4,6 @@ import io.github.rasut2079.balance.domain.Account;
 import io.github.rasut2079.balance.exception.InsufficientBalanceException;
 import io.github.rasut2079.balance.idempotency.IdempotencyManager;
 import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
-import io.github.rasut2079.balance.service.BalanceService;
 import io.github.rasut2079.balance.service.impl.DefaultBalanceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,11 +18,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class BalanceConcurrencyTest {
 
     private BalanceService service;
+    private InMemoryAccountRepository repository;
 
     @BeforeEach
     void setUp() {
 
-        var repository = new InMemoryAccountRepository();
+        repository = new InMemoryAccountRepository();
 
         repository.create(new Account("A", 1000));
 
@@ -138,6 +138,89 @@ class BalanceConcurrencyTest {
         } catch (InsufficientBalanceException exception) {
 
             return false;
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void shouldMaintainConsistencyUnderMixedConcurrentOperations()
+            throws Exception {
+
+        service.credit("A", 99_000, "INITIAL-CREDIT");
+
+        repository.create(new Account("B", 100_000));
+
+        ExecutorService executor =
+                Executors.newFixedThreadPool(
+                        16,
+                        Thread.ofPlatform().daemon().factory()
+                );
+
+        CountDownLatch start = new CountDownLatch(1);
+
+        List<Future<?>> futures = new ArrayList<>();
+
+        try {
+
+            for (int i = 0; i < 1000; i++) {
+
+                int index = i;
+
+                futures.add(executor.submit(() -> {
+
+                    start.await();
+
+                    service.credit(
+                            "A", 100, "CREDIT-" + index
+                    );
+
+                    return null;
+                }));
+
+                futures.add(executor.submit(() -> {
+
+                    start.await();
+
+                    service.debit(
+                            "A", 50, "DEBIT-" + index
+                    );
+
+                    return null;
+                }));
+
+                futures.add(executor.submit(() -> {
+
+                    start.await();
+
+                    service.transfer(
+                            "A", "B", 30, "TRANSFER-" + index
+                    );
+
+                    return null;
+                }));
+            }
+
+            start.countDown();
+
+            for (Future<?> future : futures) {
+
+                future.get(10, TimeUnit.SECONDS);
+            }
+
+            assertEquals(
+                    120_000L,
+                    service.getBalance("A")
+            );
+
+            assertEquals(
+                    130_000L,
+                    service.getBalance("B")
+            );
+
+        } finally {
+
+            start.countDown();
+            executor.shutdownNow();
         }
     }
 }
