@@ -2,6 +2,7 @@ package io.github.rasut2079.balance.service;
 
 import io.github.rasut2079.balance.domain.Account;
 import io.github.rasut2079.balance.exception.InsufficientBalanceException;
+import io.github.rasut2079.balance.idempotency.IdempotencyManager;
 import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
 import io.github.rasut2079.balance.service.BalanceService;
 import io.github.rasut2079.balance.service.impl.DefaultBalanceService;
@@ -26,7 +27,10 @@ class BalanceConcurrencyTest {
 
         repository.create(new Account("A", 1000));
 
-        service = new DefaultBalanceService(repository);
+        service = new DefaultBalanceService(
+                repository,
+                new IdempotencyManager()
+        );
     }
 
     @Test

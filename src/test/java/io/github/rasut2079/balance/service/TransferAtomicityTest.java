@@ -2,6 +2,7 @@ package io.github.rasut2079.balance.service;
 
 import io.github.rasut2079.balance.domain.Account;
 import io.github.rasut2079.balance.exception.*;
+import io.github.rasut2079.balance.idempotency.IdempotencyManager;
 import io.github.rasut2079.balance.repository.AccountRepository;
 import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
 import io.github.rasut2079.balance.service.impl.DefaultBalanceService;
@@ -23,7 +24,10 @@ class TransferAtomicityTest {
         repository.create(new Account("A", 1000));
         repository.create(new Account("B", 500));
 
-        balanceService = new DefaultBalanceService(repository);
+        balanceService = new DefaultBalanceService(
+                repository,
+                new IdempotencyManager()
+        );
     }
 
     @Test

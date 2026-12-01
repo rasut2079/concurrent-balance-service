@@ -5,6 +5,7 @@ import io.github.rasut2079.balance.exception.AccountNotFoundException;
 import io.github.rasut2079.balance.exception.BalanceOverflowException;
 import io.github.rasut2079.balance.exception.InsufficientBalanceException;
 import io.github.rasut2079.balance.exception.InvalidAmountException;
+import io.github.rasut2079.balance.idempotency.IdempotencyManager;
 import io.github.rasut2079.balance.repository.AccountRepository;
 import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
 import io.github.rasut2079.balance.service.impl.DefaultBalanceService;
@@ -26,7 +27,10 @@ class BalanceServiceTest {
         repository.create(new Account("A", 1000));
         repository.create(new Account("B", 500));
 
-        service = new DefaultBalanceService(repository);
+        service = new DefaultBalanceService(
+                repository,
+                new IdempotencyManager()
+        );
     }
 
     @Test

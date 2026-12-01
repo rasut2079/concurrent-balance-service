@@ -1,6 +1,7 @@
 package io.github.rasut2079.balance.service;
 
 import io.github.rasut2079.balance.domain.Account;
+import io.github.rasut2079.balance.idempotency.IdempotencyManager;
 import io.github.rasut2079.balance.repository.AccountRepository;
 import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
 import io.github.rasut2079.balance.service.impl.DefaultBalanceService;
@@ -28,8 +29,11 @@ class TransferConcurrencyTest {
         repository.create(new Account("A", 100_000));
         repository.create(new Account("B", 100_000));
 
-        balanceService = new DefaultBalanceService(repository);
-    }
+
+        balanceService = new DefaultBalanceService(
+                repository,
+                new IdempotencyManager()
+        );    }
 
     @Test
     void shouldPreserveConsistencyDuringConcurrentTransfers()

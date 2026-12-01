@@ -1,7 +1,9 @@
 package io.github.rasut2079.balance.service.impl;
 
 import io.github.rasut2079.balance.domain.Account;
+import io.github.rasut2079.balance.domain.TransactionRequest;
 import io.github.rasut2079.balance.exception.*;
+import io.github.rasut2079.balance.idempotency.IdempotencyManager;
 import io.github.rasut2079.balance.repository.AccountRepository;
 import io.github.rasut2079.balance.service.BalanceService;
 import org.springframework.stereotype.Service;
@@ -11,10 +13,16 @@ public class DefaultBalanceService implements BalanceService {
 
     private final AccountRepository accountRepository;
 
+    private final IdempotencyManager idempotencyManager;
+
     public DefaultBalanceService(
-            AccountRepository accountRepository) {
+            AccountRepository accountRepository,
+            IdempotencyManager idempotencyManager) {
+
         this.accountRepository = accountRepository;
+        this.idempotencyManager = idempotencyManager;
     }
+
 
     @Override
     public void credit(
@@ -26,13 +34,31 @@ public class DefaultBalanceService implements BalanceService {
         validateAmount(amount);
         validateTransactionId(transactionId);
 
+        TransactionRequest request =
+                TransactionRequest.credit(accountId, amount);
+
+        idempotencyManager.execute(
+                transactionId,
+                request,
+                () -> executeCredit(accountId, amount)
+        );
+    }
+
+    private void executeCredit(String accountId, long amount) {
+
         Account account = findAccount(accountId);
 
         account.lock();
 
         try {
-            long newBalance = calculateCreditBalance(
-                    account, amount);
+
+            long currentBalance = account.getBalance();
+
+            long newBalance = calculateCredit(
+                    accountId,
+                    currentBalance,
+                    amount
+            );
 
             account.updateBalance(newBalance);
 
@@ -51,11 +77,24 @@ public class DefaultBalanceService implements BalanceService {
         validateAmount(amount);
         validateTransactionId(transactionId);
 
+        TransactionRequest request =
+                TransactionRequest.debit(accountId, amount);
+
+        idempotencyManager.execute(
+                transactionId,
+                request,
+                () -> executeDebit(accountId, amount)
+        );
+    }
+
+    private void executeDebit(String accountId, long amount) {
+
         Account account = findAccount(accountId);
 
         account.lock();
 
         try {
+
             long currentBalance = account.getBalance();
 
             if (currentBalance < amount) {
@@ -97,10 +136,33 @@ public class DefaultBalanceService implements BalanceService {
         validateTransactionId(transactionId);
 
         if (sourceAccountId.equals(destinationAccountId)) {
+
             throw new InvalidTransferException(
                     "Source and destination accounts must be different"
             );
         }
+
+        TransactionRequest request = TransactionRequest.transfer(
+                sourceAccountId,
+                destinationAccountId,
+                amount
+        );
+
+        idempotencyManager.execute(
+                transactionId,
+                request,
+                () -> executeTransfer(
+                        sourceAccountId,
+                        destinationAccountId,
+                        amount
+                )
+        );
+    }
+
+    private void executeTransfer(
+            String sourceAccountId,
+            String destinationAccountId,
+            long amount) {
 
         Account source = findAccount(sourceAccountId);
         Account destination = findAccount(destinationAccountId);
@@ -115,6 +177,7 @@ public class DefaultBalanceService implements BalanceService {
         firstLock.lock();
 
         try {
+
             secondLock.lock();
 
             try {
@@ -124,9 +187,7 @@ public class DefaultBalanceService implements BalanceService {
                 long destinationBalance = destination.getBalance();
 
                 if (sourceBalance < amount) {
-                    throw new InsufficientBalanceException(
-                            sourceAccountId
-                    );
+                    throw new InsufficientBalanceException(sourceAccountId);
                 }
 
                 long newSourceBalance = sourceBalance - amount;
