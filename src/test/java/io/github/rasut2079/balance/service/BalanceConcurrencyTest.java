@@ -1,0 +1,139 @@
+package io.github.rasut2079.balance.service;
+
+import io.github.rasut2079.balance.domain.Account;
+import io.github.rasut2079.balance.exception.InsufficientBalanceException;
+import io.github.rasut2079.balance.repository.impl.InMemoryAccountRepository;
+import io.github.rasut2079.balance.service.impl.BalanceService;
+import io.github.rasut2079.balance.service.impl.DefaultBalanceService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.*;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class BalanceConcurrencyTest {
+
+    private BalanceService service;
+
+    @BeforeEach
+    void setUp() {
+
+        var repository = new InMemoryAccountRepository();
+
+        repository.create(new Account("A", 1000));
+
+        service = new DefaultBalanceService(repository);
+    }
+
+    @Test
+    @Timeout(10)
+    void shouldPreventLostUpdates()
+            throws Exception {
+
+        int operations = 1000;
+        long amount = 100;
+
+        CountDownLatch startLatch = new CountDownLatch(1);
+
+        try (ExecutorService executor =
+                     Executors.newFixedThreadPool(16)) {
+
+            List<Future<?>> futures = new ArrayList<>();
+
+            for (int i = 0; i < operations; i++) {
+
+                String transactionId = "TX-" + i;
+
+                futures.add(executor.submit(() -> {
+
+                    startLatch.await();
+
+                    service.credit(
+                            "A", amount, transactionId);
+
+                    return null;
+                }));
+            }
+
+            startLatch.countDown();
+
+            for (Future<?> future : futures) {
+
+                future.get(5, TimeUnit.SECONDS);
+            }
+        }
+
+        assertEquals(
+                1000L + operations * amount,
+                service.getBalance("A")
+        );
+    }
+
+    @Test
+    @Timeout(10)
+    void shouldPreventConcurrentOverdraft()
+            throws Exception {
+
+        CountDownLatch startLatch = new CountDownLatch(1);
+        CountDownLatch readyLatch = new CountDownLatch(2);
+
+        try (ExecutorService executor =
+                     Executors.newFixedThreadPool(2)) {
+
+            Callable<Boolean> firstDebit = () -> {
+
+                readyLatch.countDown();
+                startLatch.await();
+
+                return tryDebit("TX-1");
+            };
+
+            Callable<Boolean> secondDebit = () -> {
+
+                readyLatch.countDown();
+                startLatch.await();
+
+                return tryDebit("TX-2");
+            };
+
+            Future<Boolean> first =
+                    executor.submit(firstDebit);
+
+            Future<Boolean> second =
+                    executor.submit(secondDebit);
+
+            boolean bothReady =
+                    readyLatch.await(3, TimeUnit.SECONDS);
+
+            startLatch.countDown();
+
+            assertTrue(bothReady);
+
+            int successfulOperations =
+                    (first.get(3, TimeUnit.SECONDS) ? 1 : 0)
+                            +
+                            (second.get(3, TimeUnit.SECONDS) ? 1 : 0);
+
+            assertEquals(1, successfulOperations);
+
+            assertEquals(300L, service.getBalance("A"));
+        }
+    }
+
+    private boolean tryDebit(String transactionId) {
+
+        try {
+            service.debit("A", 700, transactionId);
+
+            return true;
+
+        } catch (InsufficientBalanceException exception) {
+
+            return false;
+        }
+    }
+}
