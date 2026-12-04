@@ -17,7 +17,7 @@ The project uses Java 21, Spring Boot 4.2, Maven, and JUnit 5. The challenge req
 
 Each account has its own lock, allowing unrelated accounts to be processed concurrently. Balance reads and compound read-check-write operations use the same lock, preventing lost updates and concurrent overdrafts.
 
-Transfers lock both accounts in ascending account-ID order. This fixed order prevents deadlock, including opposite-direction transfers. While both locks are held, the service validates the source balance and destination overflow, calculates both results, and only then updates either account. Expected failures therefore cannot leave a partial transfer. Same-account transfers are rejected with `InvalidTransferException`.
+Transfers lock both accounts in ascending account-ID order. This fixed order prevents deadlock, including opposite-direction transfers. While both locks are held, the service validates the source balance and destination overflow, calculates both results, and only then updates either account. Expected failures therefore cannot leave a partial transfer. Same-account transfers are rejected with InvalidTransferException to expose potential caller errors rather than silently accepting a no-op.
 
 The implementation preserves these invariants:
 
