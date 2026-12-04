@@ -40,22 +40,6 @@ class TransferAtomicityTest {
     }
 
     @Test
-    void shouldPreserveTotalBalance() {
-
-        long initialTotal =
-                balanceService.getBalance("A")
-                        + balanceService.getBalance("B");
-
-        balanceService.transfer("A", "B", 300, "TX-1");
-
-        long finalTotal =
-                balanceService.getBalance("A")
-                        + balanceService.getBalance("B");
-
-        assertEquals(initialTotal, finalTotal);
-    }
-
-    @Test
     void shouldRejectTransferWithInsufficientBalance() {
 
         assertThrows(

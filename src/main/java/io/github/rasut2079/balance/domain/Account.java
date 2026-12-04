@@ -2,6 +2,13 @@ package io.github.rasut2079.balance.domain;
 
 import java.util.concurrent.locks.ReentrantLock;
 
+/**
+ * Holds an account balance and the lock that protects it.
+ *
+ * <p>A lock per account keeps compound balance operations atomic without serializing work on
+ * unrelated accounts. The lock is reentrant because service operations read the balance after
+ * acquiring it explicitly.</p>
+ */
 public final class Account {
 
     private final String id;
@@ -39,6 +46,16 @@ public final class Account {
         }
     }
 
+    /**
+     * Replaces the balance while preserving the non-negative balance invariant.
+     *
+     * <p>The caller must own this account's lock so validation and mutation remain in the same
+     * critical section.</p>
+     *
+     * @param newBalance validated replacement balance
+     * @throws IllegalStateException if the current thread does not own the account lock
+     * @throws IllegalArgumentException if the replacement balance is negative
+     */
     public void updateBalance(long newBalance) {
         if (!lock.isHeldByCurrentThread()) {
             throw new IllegalStateException(

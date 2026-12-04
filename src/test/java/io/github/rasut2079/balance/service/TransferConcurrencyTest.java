@@ -94,6 +94,7 @@ class TransferConcurrencyTest {
         ExecutorService executor =
                 Executors.newFixedThreadPool(2);
 
+        // Align opposite-direction loops to exercise the global lock ordering under contention.
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
 

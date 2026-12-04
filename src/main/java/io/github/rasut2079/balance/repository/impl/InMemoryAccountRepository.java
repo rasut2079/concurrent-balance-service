@@ -8,6 +8,12 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
+/**
+ * Stores accounts in the current JVM for a dependency-free challenge implementation.
+ *
+ * <p>{@link ConcurrentHashMap} makes lookup and account creation safe under concurrent access.
+ * This repository is neither durable nor shared across service instances.</p>
+ */
 @Repository
 public class InMemoryAccountRepository
         implements AccountRepository {

@@ -2,7 +2,11 @@ package io.github.rasut2079.balance.service.impl;
 
 import io.github.rasut2079.balance.domain.Account;
 import io.github.rasut2079.balance.domain.TransactionRequest;
-import io.github.rasut2079.balance.exception.*;
+import io.github.rasut2079.balance.exception.AccountNotFoundException;
+import io.github.rasut2079.balance.exception.BalanceOverflowException;
+import io.github.rasut2079.balance.exception.InsufficientBalanceException;
+import io.github.rasut2079.balance.exception.InvalidAmountException;
+import io.github.rasut2079.balance.exception.InvalidTransferException;
 import io.github.rasut2079.balance.idempotency.IdempotencyManager;
 import io.github.rasut2079.balance.repository.AccountRepository;
 import io.github.rasut2079.balance.service.BalanceService;
@@ -12,7 +16,6 @@ import org.springframework.stereotype.Service;
 public class DefaultBalanceService implements BalanceService {
 
     private final AccountRepository accountRepository;
-
     private final IdempotencyManager idempotencyManager;
 
     public DefaultBalanceService(
@@ -22,7 +25,6 @@ public class DefaultBalanceService implements BalanceService {
         this.accountRepository = accountRepository;
         this.idempotencyManager = idempotencyManager;
     }
-
 
     @Override
     public void credit(
@@ -34,8 +36,7 @@ public class DefaultBalanceService implements BalanceService {
         validateAmount(amount);
         validateTransactionId(transactionId);
 
-        TransactionRequest request =
-                TransactionRequest.credit(accountId, amount);
+        TransactionRequest request = TransactionRequest.credit(accountId, amount);
 
         idempotencyManager.execute(
                 transactionId,
@@ -48,20 +49,13 @@ public class DefaultBalanceService implements BalanceService {
 
         Account account = findAccount(accountId);
 
+        // Reading, overflow validation, and mutation must observe one account state.
         account.lock();
 
         try {
-
             long currentBalance = account.getBalance();
-
-            long newBalance = calculateCredit(
-                    accountId,
-                    currentBalance,
-                    amount
-            );
-
+            long newBalance = addWithoutOverflow(accountId, currentBalance, amount);
             account.updateBalance(newBalance);
-
         } finally {
             account.unlock();
         }
@@ -77,8 +71,7 @@ public class DefaultBalanceService implements BalanceService {
         validateAmount(amount);
         validateTransactionId(transactionId);
 
-        TransactionRequest request =
-                TransactionRequest.debit(accountId, amount);
+        TransactionRequest request = TransactionRequest.debit(accountId, amount);
 
         idempotencyManager.execute(
                 transactionId,
@@ -91,24 +84,21 @@ public class DefaultBalanceService implements BalanceService {
 
         Account account = findAccount(accountId);
 
+        // Keep the funds check and subtraction in one critical section to prevent overdrafts.
         account.lock();
 
         try {
-
             long currentBalance = account.getBalance();
-
             if (currentBalance < amount) {
                 throw new InsufficientBalanceException(accountId);
             }
-
             account.updateBalance(currentBalance - amount);
-
         } finally {
             account.unlock();
         }
     }
 
-    private long calculateCredit(
+    private long addWithoutOverflow(
             String accountId,
             long currentBalance,
             long amount) {
@@ -136,7 +126,6 @@ public class DefaultBalanceService implements BalanceService {
         validateTransactionId(transactionId);
 
         if (sourceAccountId.equals(destinationAccountId)) {
-
             throw new InvalidTransferException(
                     "Source and destination accounts must be different"
             );
@@ -167,41 +156,31 @@ public class DefaultBalanceService implements BalanceService {
         Account source = findAccount(sourceAccountId);
         Account destination = findAccount(destinationAccountId);
 
-        boolean sourceFirst =
-                source.getId().compareTo(destination.getId()) < 0;
-
+        // Every transfer uses the same global order, preventing circular lock acquisition.
+        boolean sourceFirst = source.getId().compareTo(destination.getId()) < 0;
         Account firstLock = sourceFirst ? source : destination;
-
         Account secondLock = sourceFirst ? destination : source;
 
         firstLock.lock();
 
         try {
-
             secondLock.lock();
-
             try {
-
+                // Derive and validate both results first so expected failures cannot leave a partial transfer.
                 long sourceBalance = source.getBalance();
-
                 long destinationBalance = destination.getBalance();
-
                 if (sourceBalance < amount) {
                     throw new InsufficientBalanceException(sourceAccountId);
                 }
-
                 long newSourceBalance = sourceBalance - amount;
-
-                long newDestinationBalance = calculateCredit(
+                long newDestinationBalance = addWithoutOverflow(
                         destinationAccountId,
                         destinationBalance,
                         amount
                 );
 
                 source.updateBalance(newSourceBalance);
-
                 destination.updateBalance(newDestinationBalance);
-
             } finally {
                 secondLock.unlock();
             }
@@ -222,22 +201,7 @@ public class DefaultBalanceService implements BalanceService {
     private Account findAccount(String accountId) {
 
         return accountRepository.findById(accountId)
-                .orElseThrow(() ->
-                        new AccountNotFoundException(accountId));
-    }
-
-    private long calculateCreditBalance(
-            Account account, long amount) {
-
-        try {
-            return Math.addExact(
-                    account.getBalance(), amount);
-
-        } catch (ArithmeticException exception) {
-
-            throw new BalanceOverflowException(
-                    account.getId(), exception);
-        }
+                .orElseThrow(() -> new AccountNotFoundException(accountId));
     }
 
     private void validateAmount(long amount) {

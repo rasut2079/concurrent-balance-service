@@ -24,6 +24,7 @@ class IdempotencyManagerTest {
 
         AtomicInteger executionCount = new AtomicInteger();
 
+        // Hold the elected operation open so the duplicate is observed while it is in progress.
         CountDownLatch operationStarted = new CountDownLatch(1);
         CountDownLatch duplicateStarted = new CountDownLatch(1);
         CountDownLatch allowCompletion = new CountDownLatch(1);
@@ -68,6 +69,7 @@ class IdempotencyManagerTest {
                     3, TimeUnit.SECONDS
             ));
 
+            // Timing out here proves the duplicate waits for the shared completion.
             assertThrows(
                     TimeoutException.class,
                     () -> duplicate.get(
@@ -109,6 +111,7 @@ class IdempotencyManagerTest {
     void shouldRejectConflictingRequestWhileOriginalIsInProgress()
             throws Exception {
 
+        // Keep the original request in progress while a conflicting payload reuses its ID.
         CountDownLatch operationStarted = new CountDownLatch(1);
         CountDownLatch allowCompletion = new CountDownLatch(1);
 

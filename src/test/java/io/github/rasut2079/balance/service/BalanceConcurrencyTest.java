@@ -41,6 +41,7 @@ class BalanceConcurrencyTest {
         int operations = 1000;
         long amount = 100;
 
+        // Release queued operations together to increase overlap around the account critical section.
         CountDownLatch startLatch = new CountDownLatch(1);
 
         try (ExecutorService executor =
@@ -83,6 +84,7 @@ class BalanceConcurrencyTest {
             throws Exception {
 
         CountDownLatch startLatch = new CountDownLatch(1);
+        // Confirm both competitors are ready before exposing the same initial balance.
         CountDownLatch readyLatch = new CountDownLatch(2);
 
         try (ExecutorService executor =
@@ -156,6 +158,7 @@ class BalanceConcurrencyTest {
                         Thread.ofPlatform().daemon().factory()
                 );
 
+        // A shared start gate makes credit, debit, and transfer contend on the same account state.
         CountDownLatch start = new CountDownLatch(1);
 
         List<Future<?>> futures = new ArrayList<>();

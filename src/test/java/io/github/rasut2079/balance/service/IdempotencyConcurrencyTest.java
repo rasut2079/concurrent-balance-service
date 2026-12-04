@@ -97,6 +97,7 @@ class IdempotencyConcurrencyTest {
                         Thread.ofPlatform().daemon().factory()
                 );
 
+        // Wait for every worker thread, not every task, before releasing the duplicate burst.
         CountDownLatch ready = new CountDownLatch(workers);
         CountDownLatch start = new CountDownLatch(1);
 
